@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ευρετήριο</title>
+<meta name="description" content="Προσωπικό ημερολόγιο φαγητού στα ελληνικά που είναι ένας χάρτης: ανοίγεις, πατάς «Είμαι εδώ» ή ένα πιρούνι και βλέπεις πού να φας, με φωτογραφία, τι να πάρεις και λίγη ιστορία. Κόκκινα πιρούνια αντί για πινέζες, κρεμ χαρτί, πράσινη θάλασσα, καρτέλες σε μπλε, πράσινο, κίτρινο και κόκκινο, χειρόγραφα γράμματα. Food map, food diary, city guide.">
+<link rel="stylesheet" href="lib/leaflet.css">
+<style>
+@font-face{font-family:Didot;src:url(fonts/gfs-didot-400-greek.woff2);unicode-range:U+370-3FF,U+1F00-1FFF}
+@font-face{font-family:Didot;src:url(fonts/gfs-didot-400-latin.woff2);unicode-range:U+0-2FF,U+2000-22FF}
+@font-face{font-family:Hand;src:url(fonts/mynerve-400-greek.woff2);unicode-range:U+370-3FF}
+@font-face{font-family:Hand;src:url(fonts/mynerve-400-latin.woff2);unicode-range:U+0-2FF,U+2000-22FF}
+:root{--green:#1f4a3a;--red:#c42d1c;--must:#efbf3f;--page:#f4e7cb;--paper:#faf3e2;--ink:#1b1511;--soft:#54452a;--blue:#27489b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;color-scheme:light;background:var(--page);color:var(--ink);font:18px/1.5 Didot,Georgia,serif;overflow:hidden}
+h1,h2,p,figure{margin:0}h1,button,.h{font-family:Hand,cursive;font-weight:400}
+button{font-size:19px;min-height:44px;padding:0 14px;border:0;border-radius:0;background:none;color:var(--ink);cursor:pointer}
+a{color:var(--red);text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}h2:focus{outline:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Στο κινητό: τίτλος, χάρτης, καρτέλα από κάτω. Στον υπολογιστή: καρτέλα αριστερά, χάρτης δεξιά. */
+#app{position:relative;height:100vh;height:100dvh;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
+header{padding:10px 16px 6px;background:var(--must)}
+h1{font-size:40px;line-height:1.15;color:var(--red)}
+.say{line-height:1.4;padding-bottom:8px}.say+.say{display:none}
+#k{display:flex;flex-wrap:wrap;gap:6px 4px;padding-block:4px 6px}#k button{flex:1 1 auto;font-size:16px;padding:0 6px;min-height:44px;background:var(--c);color:var(--paper)}#k [aria-pressed=true]{box-shadow:inset 0 -5px 0 var(--paper)}
+/* Κάθε είδος έχει το χρώμα του, στο κουμπί, στη λίστα και στο μαγαζί. */
+[data-c]{--c:var(--ink)}[data-c="Μπουγάτσα"]{--c:var(--blue)}[data-c="Σουβλατζίδικα"]{--c:var(--red)}[data-c="Ταβέρνες"]{--c:var(--green)}
+header{grid-row:1}#map{grid-row:2;background:var(--green);z-index:0;font:inherit}
+#panel{grid-row:3;background:var(--page);overflow-y:auto;overscroll-behavior:contain;max-height:36dvh;padding:12px 16px 16px}
+[data-view=shop] #panel{max-height:62dvh}
+.act{display:flex;gap:10px}.act button{flex:1;font-size:23px;min-height:54px;background:var(--red);color:var(--paper)}.act #eat{flex:0 0 auto;background:var(--blue)}
+#q{width:100%;font:18px Hand,cursive;min-height:44px;margin-top:12px;border:0;border-bottom:2px solid var(--ink);border-radius:0;background:none;color:var(--ink);padding:0 2px}#q::placeholder{color:var(--soft);opacity:1}
+#msg{margin-top:10px;color:var(--red);font-size:19px;line-height:1.35}#msg:empty{display:none}
+@media(max-width:799px){
+ [data-view=home] #k,[data-view=home] #q,[data-view=home] #list{display:none}
+ [data-view=home] #panel{position:absolute;left:0;right:0;bottom:22px;background:none;overflow:visible}[data-view=home] #msg{background:var(--page);padding:8px 12px}
+ :is([data-view=list],[data-view=shop]) .say{display:none}[data-view=shop] header{display:none}
+ [data-view=list] .act button{min-height:46px;font-size:20px}
+}
+.row{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;align-items:center;width:100%;text-align:left;padding:0 12px 0 0;margin-top:12px;background:var(--c);color:var(--paper);font-family:inherit;font-size:18px;line-height:1.3}
+.row img{width:96px;height:100%;min-height:96px;object-fit:cover;object-position:50% 85%;display:block}.row>span{padding-block:10px}.row b{display:block;font:22px/1.2 Didot,Georgia,serif}.row .h{display:block;font-size:17px}
+.none{padding-top:12px}
+#back{padding:0;font-size:18px;text-decoration:underline;text-underline-offset:4px}
+#shop h2{font:400 26px/1.2 Didot,Georgia,serif}#shop .h{font-size:18px;line-height:1.35}
+#shop .name{background:var(--c);color:var(--paper);padding:12px 16px 13px;margin-top:4px}#shop figure{margin:14px 0}#shop .name+figure{margin-top:0}#shop img,#shop video{display:block;width:100%;height:auto}#shop figcaption{font:17px/1.35 Hand,cursive;padding-top:5px}
+#shop .o{font-size:23px;color:var(--red);margin-bottom:8px}#shop .t p+p{margin-top:12px}
+.go{display:block;background:var(--green);color:var(--paper);font:21px/1.2 Hand,cursive;text-align:center;padding:14px 10px;margin:16px 0;text-decoration:none}
+.past{background:var(--must);padding:14px 16px;margin-top:22px;font-size:17px}.past .h{font-size:20px;margin-bottom:6px}.past p+p{margin-top:10px}.past a{color:var(--ink)}.past small{display:block;font-size:15px;margin-top:12px;overflow-wrap:anywhere}
+.dice{font:20px/1.35 Hand,cursive;color:var(--red);margin-bottom:8px}
+/* Πιρούνια */
+.fork{color:var(--paper)}.fork svg{position:absolute;left:50%;top:100%;height:64px;transform:translate(-50%,-100%) rotate(12deg);transform-origin:50% 100%;overflow:visible;transition:height .15s}
+.fork span{position:absolute;left:calc(50% + 10px);bottom:70px;transform:translateX(-50%);background:var(--red);font:17px/1.2 Hand,cursive;padding:4px 9px;white-space:nowrap}
+.fork:hover svg,.fork.on svg{height:78px}.fork:hover span,.fork.on span{bottom:84px}.fork.quiet:not(:hover):not(.on):not(:focus) span{display:none}
+.me{width:24px;height:24px;border-radius:50%;background:var(--blue);border:4px solid var(--paper);box-shadow:0 0 0 14px #27489b33}
+.leaflet-container .leaflet-control-attribution{font:13px/1.4 Didot,Georgia,serif;background:#f4e7cbe6;color:var(--ink)}.leaflet-container .leaflet-control-attribution a{color:inherit;text-decoration:underline}
+.leaflet-touch .leaflet-bar,.leaflet-bar{border:2px solid var(--ink);border-radius:0}.leaflet-bar a,.leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:38px;font-size:24px;background:var(--paper);color:var(--ink);border-radius:0!important}
+@media(min-width:800px){
+ #app{grid-template:auto minmax(0,1fr)/424px minmax(0,1fr)}header{padding:22px 26px 10px}h1{font-size:46px}.say+.say{display:block}
+ #map{grid-column:2;grid-row:1/3}#panel{grid-row:2}#app{background:var(--page)}#panel,[data-view=shop] #panel{grid-column:1;max-height:none;padding:12px 26px 26px}
+}
+</style>
+</head>
+<body>
+<div id="app" data-view="home">
+<header>
+<h1>Ευρετήριο</h1>
+<p class="say">Πες μου πού είσαι, να σου πω πού να φας.</p>
+<p class="say">Αυτός ο χάρτης φτιάχτηκε με πολλή όρεξη και ελάχιστη αυτοσυγκράτηση.</p>
+<div id="k" role="group" aria-label="Είδος"></div>
+</header>
+<div id="map" role="region" aria-label="Χάρτης με τα μαγαζιά"></div>
+<div id="panel">
+<section id="home">
+<div class="act"><button type="button" id="here">Είμαι εδώ</button><button type="button" id="eat">Πεινάω</button></div>
+<p id="msg" class="h" role="status"></p>
+<input id="q" type="search" placeholder="ή ψάξε, π.χ. μπουγάτσα" aria-label="Αναζήτηση">
+<div id="list"></div>
+</section>
+<section id="shop" hidden></section>
+</div>
+</div>
+<script src="lib/leaflet.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+// ΜΕΡΗ. Κάθε νέο μαγαζί είναι ένα {…}.
+// id: μικρή λέξη με λατινικά, γίνεται το link του μαγαζιού (#modiano). ll: [πλάτος, μήκος] από το Google Maps, εκεί μπαίνει το πιρούνι.
+// region: η πόλη. kind: υποκατηγορία, π.χ. 'Μπουγάτσα' | 'Ταβέρνες' | 'Σουβλατζίδικα' (γράφεται πάντα ίδια).
+// photo: δική σου φωτογραφία, dish: η λεζάντα της. clip: βίντεο χωρίς κατάληξη (θέλει .mp4 και .jpg), clipText: η λεζάντα του.
+// about: 'η περιοχή' | 'ο δρόμος' | 'το μαγαζί' | 'οι άνθρωποι'. story: η ιστορία, ref/src: όνομα και διεύθυνση πηγής (μόνο επιβεβαιωμένες).
+// eat, at: για το «Πεινάω», π.χ. eat:'μπουγάτσα', at:'στην Αγορά Μοδιάνο'.
+const posts=[
+{id:'modiano',region:'Θεσσαλονίκη',kind:'Μπουγάτσα',name:'Μπουγάτσα εκ Θεσσαλονίκης',eat:'μπουγάτσα',at:'στην Αγορά Μοδιάνο',ll:[40.635,22.9419],info:'Αγορά Μοδιάνο, Βασιλέως Ηρακλείου 33',photo:'img/modiano-bougatsa.jpg',dish:'Το πριν και το μετά',alt:'Μπουγάτσα με τυρί και με κρέμα, μπροστά στον πάγκο όπου φτιάχνεται το φύλλο',clip:'img/fyllo',clipText:'Ο τεχνίτης στρώνει την μπουγάτσα, φύλλο φύλλο',order:'μία με τυρί και μία με κρέμα',text:'Αν ζητήσεις μπουγάτσα και σου φέρουν γλυκιά χωρίς να σε ρωτήσουν, δεν είσαι στη βόρεια Ελλάδα. Πολύς κόσμος, ιδίως από τη νότια Ελλάδα, υπερασπίζεται τα σύνορά του και βάζει τα δυνατά του να σε πείσει ότι μπουγάτσα και τυρόπιτα είναι το ίδιο πράγμα.\nΕδώ έχεις τη μοναδική ευκαιρία να δεις από τη βιτρίνα πώς φτιάχνεται το φύλλο της μπουγάτσας. Η παρασκευή, μπροστά στα μάτια σου, αποδεικνύει σε όσους λένε την μπουγάτσα με τυρί «τυρόπιτα» για ποιο λόγο κάνουν λάθος.\nΗ μπουγάτσα ήταν φοβερή, αν και λίγο παραπάνω λαδερή για τα γούστα μου.',about:'η αγορά',story:'Το όνομά της προέρχεται από τον μηχανικό εβραϊκής καταγωγής, Ελί Μοδιάνο, ο οποίος τη σχεδίασε, ενώ η οικογένειά του είχε έρθει στη Θεσσαλονίκη από την Ιταλία (Μοδιάνο < Modigliano < Modigliana, μικρή πόλη βορειοανατολικά της Φλωρεντίας).\nΠριν από την αγορά, στο ίδιο σημείο βρισκόταν η συναγωγή Ταλμούδ Τορά, που είχε συσσίτιο ήδη πριν από το 1560. Όταν κάηκε στη μεγάλη φωτιά του 1917, στη θέση της χτίστηκε η αγορά, που άνοιξε το 1925 και στις καλές της δεκαετίες, από το 1950 ως το 1980, έφτασε να έχει 140 μαγαζιά και ουζερί όπου τα γλέντια κρατούσαν ως το πρωί.\nΜε τα χρόνια άδειασε, ώσπου το κτίριο αναστηλώθηκε το 2022 κρατώντας τις προσόψεις και τη μεταλλική του στέγη. Τον Σεπτέμβριο του 2026 την ξανάνοιξε η ERGON. Παρόλο που δεν είναι αντίγραφο της παλιάς, όταν περπατάς ανάμεσα στα μάρμαρα και τις ταμπέλες που είναι βαμμένες στο χέρι, κάνεις ένα ταξίδι στον χρόνο και νιώθεις ότι η αγορά, ένα μωσαϊκό γεύσεων, έχει ανακτήσει την αίγλη της κοσμοπολίτικης Θεσσαλονίκης.',ref:'agoramodiano.com',src:'https://agoramodiano.com/monument',ref2:'news247.gr',src2:'https://www.news247.gr/magazine/urban/modiano-i-triti-efkairia-mias-istorikis-agoras/',ref3:'minnarozen.co.il',src3:'http://minnarozen.co.il/documents/facing%20the%20sea%202.pdf',ref4:'themodianos.gr',src4:'https://www.themodianos.gr/The_Story.pdf',ref5:'businessnews.gr',src5:'https://www.businessnews.gr/epixeiriseis/item/345534-agora-modiano-epistrefei-os-kentriki-agora-thessalonikis-me-tin-ergon-foods-sto-timoni',when:'',map:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent('Μπουγάτσα εκ Θεσσαλονίκης Αγορά Μοδιάνο')}];
+const shops=posts.filter(p=>!p.sample&&p.ll),KINDS=['Μπουγάτσα','Σουβλατζίδικα','Ταβέρνες'];
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,app=$('app');
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/ς/g,'σ');
+let kind='',me=null,open=null,last=null,started=false;
+
+// ΧΑΡΤΗΣ
+const GREECE=[[34.9,20.2],[41.6,26.4]],CITY=15;
+const map=L.map('map',{zoomControl:false,minZoom:5,maxZoom:18,zoomSnap:.25,maxBounds:[[31,14],[45,34]],fadeAnimation:!calm,zoomAnimation:!calm,markerZoomAnimation:!calm});
+L.control.zoom({position:'topright',zoomInTitle:'Πιο κοντά',zoomOutTitle:'Πιο μακριά'}).addTo(map);
+map.attributionControl.setPrefix(false).addAttribution('Χάρτης © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>');
+map.fitBounds(GREECE,{paddingTopLeft:[0,70],paddingBottomRight:[0,innerWidth<800?70:0]});
+fetch('lib/ellada.json').then(r=>r.json()).then(a=>a.forEach(c=>L.polygon(c.r,{stroke:false,fillOpacity:1,fillColor:c.gr?'#f4e7cb':'#2c5a48',interactive:false}).addTo(map))).catch(()=>{});
+// Το κέντρο της Θεσσαλονίκης σαν έτοιμη εικόνα, για όπου δεν επιτρέπεται να φορτώσει ο ζωντανός χάρτης.
+const tile=(x,y,z)=>map.unproject([x*256,y*256],z);
+map.createPane('city').style.zIndex=410;
+const city=L.imageOverlay('img/map-thessaloniki.webp',[tile(18471,12331,15),tile(18475,12327,15)],{pane:'city'});
+const cityOn=()=>map.getZoom()>=12?city.addTo(map):city.remove();map.on('zoomend',cityOn);
+// Ο ζωντανός χάρτης του OpenStreetMap, βαμμένος στα χρώματα της σελίδας: χαρτί η στεριά, πράσινη η θάλασσα.
+const Painted=L.GridLayer.extend({createTile(c,done){const t=L.DomUtil.create('canvas');t.width=t.height=256;const i=new Image;i.crossOrigin='anonymous';
+ i.onload=()=>{const g=t.getContext('2d',{willReadFrequently:true});g.drawImage(i,0,0);const m=g.getImageData(0,0,256,256),d=m.data;
+  for(let n=0;n<d.length;n+=4){const r=d[n],e=d[n+1],b=d[n+2];if(Math.abs(r-170)<14&&Math.abs(e-211)<12&&Math.abs(b-223)<14){d[n]=31;d[n+1]=74;d[n+2]=58;continue}
+   const l=(r*.299+e*.587+b*.114)*.84,f=(v,k)=>((l+v*.16)*k-205)*1.12+205;d[n]=f(r,.98);d[n+1]=f(e,.933);d[n+2]=f(b,.831)}
+  g.putImageData(m,0,0);done(null,t)};
+ i.onerror=()=>done(new Error('tile'),t);i.src=`https://tile.openstreetmap.org/${c.z}/${c.x}/${c.y}.png`;return t}});
+const probe=new Image;probe.crossOrigin='anonymous';probe.onload=()=>{map.off('zoomend',cityOn);city.remove();map.createPane('live').style.zIndex=420;new Painted({pane:'live',minZoom:9,maxZoom:18,updateWhenIdle:true}).addTo(map)};
+probe.src='https://tile.openstreetmap.org/9/288/192.png';
+
+// ΠΙΡΟΥΝΙΑ. Από μακριά ένα για κάθε πόλη, από κοντά ένα για κάθε μαγαζί.
+const FORK='<svg viewBox="-13 -88 26 90" aria-hidden="true"><path fill="#c42d1c" stroke="#faf3e2" stroke-width="5" paint-order="stroke" stroke-linejoin="round" d="M-9 0V-20C-9-30-4-33-3-36L-4.5-78C-4.5-86 4.5-86 4.5-78L3-36C4-33 9-30 9-20V0L7 2 5.5 0V-17H3V0L1.2 2H-1.2L-3 0V-17H-5.5V0L-7 2Z"/></svg>';
+const forks=L.layerGroup().addTo(map);
+const fork=(ll,name,cls,fn)=>L.marker(ll,{icon:L.divIcon({className:'fork '+cls,html:`${FORK}<span>${esc(name)}</span>`,iconSize:[36,70],iconAnchor:[18,70]}),title:name,alt:name,riseOnHover:true}).on('click',fn).addTo(forks);
+const match=()=>{const q=norm($('q').value.trim());return shops.filter(p=>(!kind||p.kind===kind)&&norm([p.kind,p.name,p.info,p.region,p.order,p.text,p.story,p.dish].join(' ')).includes(q))};
+const go=(ll,z)=>calm?map.setView(ll,z):map.flyTo(ll,z,{duration:1.1});
+const toShops=a=>a.length===1?go(a[0].ll,CITY):map.flyToBounds(L.latLngBounds(a.map(p=>p.ll)).pad(.25),{maxZoom:CITY,animate:!calm,duration:1.1});
+const drawForks=()=>{forks.clearLayers();const z=map.getZoom(),a=match();
+ if(z<10)[...new Set(a.map(p=>p.region))].forEach(r=>{const g=a.filter(p=>p.region===r);fork(L.latLngBounds(g.map(p=>p.ll)).getCenter(),r,'',()=>{view('list');toShops(g)})});
+ else a.forEach(p=>fork(p.ll,p.name,(p===open?'on ':'')+(z<14&&a.length>1?'quiet':''),()=>location.hash=p.id))};
+
+// ΛΙΣΤΑ
+const far=p=>me?map.distance(me,p.ll):0,metres=m=>m<1000?`${Math.max(50,Math.round(m/50)*50)} μ. από εσένα`:`${(m/1000).toFixed(m<10000?1:0).replace('.',',')} χλμ. από εσένα`;
+const drawList=()=>{const q=$('q').value.trim(),a=match();let l=q?a:a.filter(p=>map.getBounds().contains(p.ll)),note='';
+ if(me){l.sort((x,y)=>far(x)-far(y));if(!l.length&&a.length){l=[...a].sort((x,y)=>far(x)-far(y)).slice(0,1);note='Δεν έχω γράψει ακόμα για εδώ. Το πιο κοντινό:'}}
+ if(!l.length)note=q?'Δεν βρήκα κάτι με αυτή τη λέξη.':'Δεν έχω γράψει ακόμα για εδώ.';
+ $('list').innerHTML=(note?`<p class="none">${note}</p>`:'')+l.map(p=>`<button type="button" class="row" data-c="${esc(p.kind)}" data-id="${esc(p.id)}"><img src="${esc(p.photo)}" alt=""><span><b>${esc(p.name)}</b><span class="h">${esc(p.info)}</span>${me?`<span class="h">${metres(far(p))}</span>`:''}</span></button>`).join('')};
+const drawKinds=()=>{$('k').innerHTML=['',...new Set([...KINDS,...shops.map(p=>p.kind)])].map(k=>`<button type="button" data-c="${esc(k)}" data-k="${esc(k)}" aria-pressed="${k===kind}"><span>${esc(k||'Όλα')}</span></button>`).join('')};
+
+// ΜΑΓΑΖΙ
+const refs=p=>['','2','3','4','5'].filter(n=>p['ref'+n]).map(n=>/^https?:/.test(p['src'+n])?`<a href="${esc(p['src'+n])}" target="_blank" rel="noopener">${esc(p['ref'+n])}</a>`:esc(p['ref'+n]));
+const paras=s=>s.split('\n').map(x=>`<p>${esc(x)}</p>`).join('');
+const drawShop=(p,dice)=>{const r=refs(p);$('shop').innerHTML=`<button type="button" id="back">Πίσω στον χάρτη</button>${dice?`<p class="dice">${esc(dice)}</p>`:''}
+<div class="name" data-c="${esc(p.kind)}"><h2 tabindex="-1">${esc(p.name)}</h2><p class="h">${esc(p.info)}${p.when?'. Τελευταία φορά: '+esc(p.when):''}</p></div>
+${p.photo?`<figure><img src="${esc(p.photo)}" alt="${esc(p.alt||p.dish)}"><figcaption>${esc(p.dish)}</figcaption></figure>`:''}
+<p class="h o">Πάρε: ${esc(p.order)}</p><div class="t">${paras(p.text)}</div>
+${/^https:/.test(p.map)?`<a class="go" href="${esc(p.map)}" target="_blank" rel="noopener">Άνοιξέ το στο Google Maps</a>`:''}
+${p.clip?`<figure><video src="${esc(p.clip)}.mp4" poster="${esc(p.clip)}.jpg" muted loop playsinline controls preload="metadata" aria-label="${esc(p.clipText)}"></video><figcaption>${esc(p.clipText)}</figcaption></figure>`:''}
+${p.story?`<div class="past"><p class="h">Μια γεύση από τα παλιά: ${esc(p.about)}</p>${paras(p.story)}${r.length?`<small>${r.length>1?'Πηγές':'Πηγή'}: ${r.join(', ')}</small>`:''}</div>`:''}`;
+ const v=$('shop').querySelector('video');if(v&&!calm){v.muted=true;v.play().catch(()=>{})}};
+
+// ΟΨΕΙΣ: home (όλη η Ελλάδα), list (τι έχει εδώ), shop. Το κουμπί «πίσω» του κινητού δουλεύει κανονικά.
+const view=v=>{app.dataset.view=v;if(v!=='home'){started=true;$('msg').textContent=''}$('home').hidden=v==='shop';$('shop').hidden=v!=='shop';$('panel').scrollTop=0;map.invalidateSize({pan:false})};
+let dice='';
+const route=()=>{const h=location.hash.slice(1),p=shops.find(x=>x.id===h);open=p||null;
+ if(p){drawShop(p,dice);dice='';view('shop');go(p.ll,Math.max(map.getZoom(),CITY));$('shop').querySelector('h2').focus({preventScroll:true})}
+ else{$('shop').innerHTML='';view(started?'list':'home');drawList()}
+ drawForks()};
+addEventListener('hashchange',route);
+const close=()=>{location.hash='xartis'};
+map.on('moveend',()=>{if(map.getZoom()>=10&&app.dataset.view==='home')view('list');drawForks();drawList()});
+new ResizeObserver(()=>map.invalidateSize({pan:false})).observe($('map'));
+
+$('shop').addEventListener('click',e=>{if(e.target.closest('#back'))close()});
+$('list').addEventListener('click',e=>{const b=e.target.closest('.row');if(b)location.hash=b.dataset.id});
+$('k').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;kind=b.dataset.k;drawKinds();[...$('k').children].find(x=>x.dataset.k===kind).focus();if(open)close();drawForks();drawList()});
+$('q').addEventListener('input',()=>{drawForks();drawList()});
+$('q').addEventListener('change',()=>{const a=match();if($('q').value.trim()&&a.length)toShops(a)});
+let dot=null;
+$('here').addEventListener('click',()=>{const no=()=>{$('msg').textContent='Δεν μπορώ να δω πού είσαι. Πάτα ένα πιρούνι στον χάρτη.'};
+ if(!navigator.geolocation)return no();$('msg').textContent='Σε ψάχνω…';
+ navigator.geolocation.getCurrentPosition(g=>{$('msg').textContent='';me=[g.coords.latitude,g.coords.longitude];dot?.remove();dot=L.marker(me,{icon:L.divIcon({className:'me',iconSize:[24,24]}),alt:'Εδώ είσαι',interactive:false,keyboard:false}).addTo(map);
+  view('list');const n=match().sort((x,y)=>far(x)-far(y))[0];
+  // Αν το πιο κοντινό είναι ως 5 χιλιόμετρα, χωράνε και τα δύο στον χάρτη.
+  if(n&&far(n)<5000)map.flyToBounds(L.latLngBounds([me,n.ll]).pad(.4),{maxZoom:16,animate:!calm,duration:1.1});else go(me,14);drawList()},no,{enableHighAccuracy:true,timeout:12000,maximumAge:60000})});
+$('eat').addEventListener('click',()=>{$('msg').textContent='';const a=match(),near=a.filter(p=>map.getBounds().contains(p.ll)),pool=near.length?near:a;if(!pool.length){$('msg').textContent='Δεν έχω γράψει ακόμα για εδώ.';return}
+ const o=pool.filter(p=>p!==last),p=(o.length?o:pool)[Math.floor(Math.random()*(o.length||pool.length))];
+ dice=p===last?`Πάλι ${p.eat}. Δεν έχω βάλει ακόμα άλλο.`:`Σήμερα τρως ${p.eat} ${p.at}.`;last=p;location.hash=p.id});
+drawKinds();route();
+}
+</script>
+</body>
+</html>
